@@ -61,7 +61,7 @@ Any client that reads a JSON config:
 | `run` | Runs Python (or a script file with `args`, `cwd`, `env`, `blend`, `clean`, `grep`). Returns output, the value of the last expression and a line-numbered trace on errors. |
 | `api_search` | Searches the running Blender's own API (`bpy.ops`, `bpy.types`, add-ons included). An exact name dumps its parameters. |
 | `scene` | Read-only scene report. Fields: location, size, ground, rotation, scale, parent, children, hidden, details, materials, modifiers, animation, topology, weights, gta, settings. |
-| `view` | One PNG of the scene: `angles`, `shading`, `target`, `distance`, `frames`, `look`, `image`. |
+| `view` | One PNG of the scene: `angles`, `shading`, `target`, `distance`, `frames`, `look`, `image`. 768 px by default to save image tokens; raise `width` for detail. |
 | `asset_search` | Searches models, PBR textures and HDRIs. |
 | `asset_import` | Downloads an asset and brings it into Blender with a target size, a license note and rollback on failure. Also imports a finished generated model (`source` `rodin` or `hunyuan`, `id` = the job). |
 | `generate_start` | Starts a text-to-3D or image-to-3D job at Rodin or Hunyuan. Without `accept_cost=True` it only shows what it would send and what it costs. |

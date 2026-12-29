@@ -81,16 +81,14 @@ def status() -> dict:
     return {"running": running, "launchable": list(client.LAUNCHERS)}
 
 
-@_tool(annotations=WRITE)
+@_tool(annotations=WRITE, structured_output=False)
 def run(app: str, code: str = "", file: str = "", args: list[str] | None = None, fresh: bool | None = None, reset: bool = False,
         timeout: int = 0, cwd: str = "", blend: str = "", clean: bool = False, env: dict[str, str] | None = None, grep: str = "") -> str:
-    """Runs code in the app's own language (Blender: Python; bpy, bmesh, mathutils ready). The namespace persists (reset=True clears it, fresh=True makes
-    this call a one-off). Value: the last expression or `result`; print output and a line-numbered error trace come back too. Script (instead of
-    'blender -b --python x.py -- a b'): file = path (relative: looked up in cwd first, then in the server's working directory; the answer says which one
-    ran), args = what follows '--', cwd, env = environment variables; it runs in a fresh namespace and cwd/env/sys.path are restored afterwards.
-    Background Blender: blend = open that .blend first, clean = go back to the factory scene first (both refused in a windowed Blender). grep = regex:
-    only the matching lines of the output are kept; if the output is cut the full text is written to a file and its path is given.
-    timeout = seconds (code 60, script 300): when it expires the call returns but the job continues (status says 'busy'); its result is not returned."""
+    """Runs code in the app's language (Blender: Python; bpy, bmesh, mathutils ready). Returns prints, the value (`result` or the last expression) and a
+    line-numbered trace on error. The namespace persists: reset=True clears it, fresh=True is a one-off.
+    file = a script instead of code (relative: cwd first, then the server's folder), run in a fresh namespace; args = what follows '--'; cwd and env are
+    restored afterwards. Background Blender only: blend = open that .blend first, clean = factory scene first. grep = regex: keep only matching lines.
+    timeout in seconds (code 60, script 300): on expiry the call returns without a result but the job goes on (status: 'busy')."""
     if not code and not file:
         raise ValueError("give code or file")
     try:
@@ -106,7 +104,7 @@ def run(app: str, code: str = "", file: str = "", args: list[str] | None = None,
     return text
 
 
-@_tool(annotations=READ)
+@_tool(annotations=READ, structured_output=False)
 def api_search(app: str, query: str) -> str:
     """Searches the app's API from the running version; use it before writing code. Blender: bpy.ops and bpy.types, open add-ons included. An exact
     name ('bpy.ops.mesh.primitive_cube_add') dumps the parameters and enum values."""
@@ -116,14 +114,14 @@ def api_search(app: str, query: str) -> str:
         _fail(e)
 
 
-@_tool(annotations=READ)
+@_tool(annotations=READ, structured_output=False)
 def scene(app: str, fields: list[str] | None = None, query: str = "", root: str = "", limit: int = 20) -> str:
-    """Scene report (read-only): the header has object/type counts, active, selected, mode; then fields per object (default: top-level objects,
-    location+size+children+hidden). fields: location, size (world box including children), ground (ok/floating/below), rotation, scale, parent, children,
-    hidden, details (faces/tris/verts, bones, light), materials, modifiers, animation; topology (quads/tris/ngons, boundary and non-manifold edges, loose
-    vertices, poles); weights (vertices a deform bone does not move, bones without a vertex group); gta (Sollumz: UVMap 0, Color 1, sz_lods, shader, missing
-    textures, unapplied transforms, .001 suffix); settings (file, engine, frames, resolution, camera, HDRI, units). Groups: placement, contents, health, all.
-    root='Name': that object's hierarchy; query='text': the objects with it in their name; limit at most 200 lines."""
+    """Read-only scene report: totals, active, selected, mode, then a line per object (default: top-level objects; location, size, children, hidden).
+    fields: location, size (world box with children), ground (ok/floating/below), rotation, scale, parent, children, hidden, details (faces/tris/verts,
+    bones, light), materials, modifiers, animation, topology (ngons, boundary and non-manifold edges, loose vertices, poles), weights (unmoved vertices,
+    bones without a group), gta (Sollumz: UVMap 0, Color 1, sz_lods, shader, missing textures, unapplied transforms, .001 suffix), settings (file, engine,
+    frames, resolution, camera, HDRI, units). Groups: placement, contents, health, all. root = one object's hierarchy; query = text in the name;
+    limit at most 200."""
     try:
         return client.report(app, fields, query, root, limit)
     except client.TetherError as e:
@@ -131,18 +129,17 @@ def scene(app: str, fields: list[str] | None = None, query: str = "", root: str 
 
 
 @_tool(annotations=READ, structured_output=False)
-def view(app: str, width: int = 1024, area: str = "", mode: str = "", shading: str = "", target: list[str] | None = None,
+def view(app: str, width: int = client.VIEW_WIDTH, area: str = "", mode: str = "", shading: str = "", target: list[str] | None = None,
          angles: list[str | list[float]] | None = None, distance: float = 0, frames: list[int] | None = None, frame_count: int = 0,
          look: str | list[float] | None = None, image: str = "") -> list:
-    """One PNG of the scene + a caption line (which tile is which angle). width: pixels of the long side (of the whole image when combined).
-    mode: viewport (windowed Blender: the user's view without the UI; background: the camera or an automatic frame), camera (at the render aspect),
-    angles (frames the target from several directions; the background default), frames (an animation strip). shading: solid, texture, material, rendered
-    (EEVEE), wireframe (edges over the surface), xray (transparent, bones visible). target: objects to frame, with their children (default everything
-    visible; a big object such as a floor enlarges the frame). angles: at most 6 of front, back, left, right, top, bottom, iso or an [x, y, z] direction
-    (default front, right, top, iso). distance: metres from the target to the eye. frames: frame numbers or frame_count (2-12, default 6); look: camera,
-    an angle name or [x, y, z]; frames steps through the frames and returns to the old frame at the end. image: instead of the scene, 'Render Result',
-    an open image name or a file path. area (windowed): 'window' = the whole window, 'NODE_EDITOR'/'OUTLINER'... = a screenshot of that area (the splash
-    window may cover it); it cannot be combined with the other options. Temporary settings are restored."""
+    """One PNG of the scene + a caption naming the tiles. width: pixels of the whole image's long side; keep the default, raise it (1024+) only for detail
+    you could not make out, and prefer target or fewer angles first.
+    mode: viewport (windowed: the user's view; background: camera or automatic), camera, angles (background default), frames (animation strip).
+    shading: solid, texture, material, rendered (EEVEE), wireframe, xray (bones visible). target: objects to frame with their children (default all visible;
+    a large floor enlarges the frame). angles: at most 6 of front, back, left, right, top, bottom, iso or [x, y, z] (default front, right, top, iso).
+    distance: metres to the eye. frames: frame numbers, or frame_count (2-12, default 6); look: camera, an angle or [x, y, z].
+    image: 'Render Result', an open image or a file path instead of the scene. area (windowed, on its own): 'window' or an editor type such as
+    'NODE_EDITOR' for a screenshot."""
     width = max(64, min(width, 4096))
     try:
         png, caption = client.view(app, width, area=area or None, caption=True, mode=mode, shading=shading, target=target, angles=angles,
@@ -190,12 +187,11 @@ def _asset_report(m, r, target_size):
 @_tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True), structured_output=False)
 def asset_search(source: str = "all", query: str = "", kind: str = "", category: str = "", license: str = "cc0", limit: int = 10,
                  attrs: dict[str, str] | None = None, min_size_m: float = 0, max_faces: int = 0, animated: bool = False, previews: int = 0) -> list:
-    """Searches ready-made 3D assets on the internet: models, PBR textures, HDRIs. source: all (default, in parallel), polyhaven (all CC0, no key), ambientcg
-    (textures/hdris, CC0), sketchfab (models; a token is needed to download), polypizza (low-poly models; an API key). The query is English ('couch' also
-    finds sofa). kind: model, texture, hdri. license: CC0 only by default; 'cc0,by' also brings CC-BY (attribution required). category: a text filter.
-    polyhaven only: attrs={'weather': 'clear'} (hdri), min_size_m (the real size of a texture; 2+ for floors and walls). max_faces: polygon cap
-    (polyhaven, sketchfab). animated: sketchfab, polypizza. previews=N (at most 6): small images of the first N results as one numbered image.
-    Line: source id | kind | name | category | faces | size (m) | highest resolution | license | author. Pass the id to asset_import."""
+    """Searches 3D assets online. source: all, polyhaven (CC0), ambientcg (textures/hdris, CC0), sketchfab (models; download needs a token), polypizza
+    (low-poly; needs a key). query in English. kind: model, texture, hdri. license: 'cc0' or 'cc0,by' (attribution required). category: text filter.
+    polyhaven: attrs={'weather': 'clear'} (hdri), min_size_m (real texture size; 2+ for floors and walls). max_faces: polyhaven, sketchfab. animated:
+    sketchfab, polypizza. previews=N (at most 6): thumbnails of the first N as one image.
+    Line: source id | kind | name | category | faces | size (m) | highest resolution | license | author. The id goes to asset_import."""
     try:
         results, notes = assets.search(source, query, kind, category, license, limit, attrs, min_size_m, max_faces, animated)
         out = [assets.format_results(results, notes)]
@@ -209,14 +205,11 @@ def asset_search(source: str = "all", query: str = "", kind: str = "", category:
 @_tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True), structured_output=False)
 def asset_import(app: str, source: str, id: str, kind: str = "", resolution: str = "1k", format: str = "", target_size: float = 0,
                  location: list[float] | None = None, snap_to_ground: bool = True, apply_to: list[str] | None = None, accept_license: bool = False) -> str:
-    """Downloads a found asset and brings it into Blender (the download happens on this computer, from allow-listed hosts, with a size cap, into a
-    cache; it is not downloaded twice). model: arrives under a root empty; target_size = the largest dimension in metres (chair 1.0, car 4.5, cup 0.12;
-    sketchfab/polypizza arrive at an arbitrary scale, always give it); snap_to_ground puts the centre of the base at location ([x, y, z], default 0,0,0).
-    texture: a Principled material named 'source_id' (kept even if it is outside the scene); apply_to=['Object'] replaces those meshes' material
-    (warns if there are no UVs). hdri: assigned as a new world (the old one is kept). resolution: 1k (default), 2k, 4k, 8k; format: model gltf/fbx,
-    texture jpg/png, hdri hdr/exr. accept_license: take a non-CC0 asset knowingly. Returns: bounding box, tris, materials, file, license; look at it
-    with view afterwards. The root gets the properties asset_source/asset_license/asset_attribution. A generated model: source='rodin' or 'hunyuan',
-    id = the job from generate_start (it must be done: see generate_status); target_size is advisable."""
+    """Downloads an asset (cached) and brings it into Blender. Returns bounding box, tris, materials, file, license; check it with view.
+    model: under a root empty; target_size = largest dimension in metres (chair 1.0, car 4.5, cup 0.12), always give it for sketchfab/polypizza/generated
+    models; snap_to_ground puts the base centre at location ([x, y, z]). texture: a material 'source_id'; apply_to=['Object'] replaces those meshes'
+    material. hdri: a new world (the old one is kept). resolution: 1k, 2k, 4k, 8k; format: model gltf/fbx, texture jpg/png, hdri hdr/exr.
+    accept_license: knowingly take a non-CC0 asset. Generated model: source='rodin' or 'hunyuan', id = the finished generate_start job."""
     try:
         target_size, location = assets.placement(target_size, location)         # a bad number is rejected before downloading
         m = generate.fetch(id) if str(source).lower() in generate.PROVIDERS else assets.download(source, id, kind, resolution, format, accept_license)
@@ -231,12 +224,11 @@ def asset_import(app: str, source: str, id: str, kind: str = "", resolution: str
 @_tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True), structured_output=False)
 def generate_start(provider: str, prompt: str = "", images: list[str] | None = None, tier: str = "", pbr: bool = False, face_count: int = 0,
                    accept_cost: bool = False) -> str:
-    """Starts generating a 3D model from text or pictures at a paid provider: rodin (Hyper3D Rodin; RODIN_API_KEY) or hunyuan (Tencent Hunyuan3D Pro;
-    TENCENT_SECRET_ID and TENCENT_SECRET_KEY). Each job spends the provider's credits, so without accept_cost=True NOTHING is sent: the answer shows the job
-    and its cost; ask the user before passing accept_cost=True. prompt (English or Chinese) or images (local .jpg/.png/.webp paths; rodin up to 5, hunyuan 1,
-    and hunyuan takes a prompt or an image, not both). rodin: tier (default Gen-2.5-Low; Gen-2.5-Medium/High need a full API plan). hunyuan: pbr (PBR
-    materials, +credits), face_count (3000 to 1500000, +credits). It takes minutes: poll generate_status, then asset_import(source=provider, id=job).
-    Models are generated in the provider's cloud; the license is the provider's terms."""
+    """Starts a paid 3D generation: rodin (RODIN_API_KEY) or hunyuan (TENCENT_SECRET_ID, TENCENT_SECRET_KEY). Without accept_cost=True NOTHING is sent and the
+    answer shows the job and its cost: ask the user before passing it. prompt (English or Chinese) or images (local .jpg/.png/.webp; rodin up to 5,
+    hunyuan 1; hunyuan takes a prompt or an image, not both). rodin: tier (default Gen-2.5-Low; Medium/High need a full API plan). hunyuan: pbr and
+    face_count (3000 to 1500000) cost extra credits. Takes minutes: poll generate_status, then asset_import(source=provider, id=job).
+    The license is the provider's terms."""
     try:
         return generate.start(provider, prompt, images, tier, pbr, face_count, accept_cost)["text"]
     except assets.AssetError as e:
@@ -255,18 +247,16 @@ def generate_status(job: str) -> str:
 
 @_tool(name="open", annotations=LAUNCH)
 def open_app(app: str, file: str = "", background: bool = False, clean: bool | None = None, addons: list[str] | None = None) -> dict:
-    """Starts the app outside the caller's container and waits for its agent. Returns: selector, pid, mode, version, startup_s (seconds).
-    Blender: background=True is a headless daemon: the factory scene (cube, camera, light), no user settings and no add-ons unless addons=['Name', ...]
-    (add-on module names) or the TETHER_ADDONS environment variable are given; it closes after 30 minutes idle or when this session ends.
-    background=False is windowed: it starts with the user's settings and the splash window shows. file = a .blend to load at startup; clean = start
-    without user settings."""
+    """Starts the app and waits for its agent. Returns selector, pid, mode, version, startup_s. background=True: headless Blender with the factory scene
+    and no user settings; add-ons only via addons=['module', ...] or TETHER_ADDONS; closes after 30 idle minutes or with this session. background=False:
+    windowed, with the user's settings. file = a .blend to load; clean = no user settings."""
     try:
         return client.open_app(app, file, background, clean, addons, owner_pid=os.getpid())
     except client.TetherError as e:
         _fail(e)
 
 
-@_tool(annotations=WRITE)
+@_tool(annotations=WRITE, structured_output=False)
 def close(app: str) -> str:
     """Closes only a background agent. The user closes a windowed Blender; close a window you opened with open only by calling
     bpy.ops.wm.quit_blender() through run (the connection drops, which is not counted as an error)."""

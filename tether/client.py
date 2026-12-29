@@ -224,7 +224,10 @@ def api_search(selector, query, timeout=30):
     return y["text"]
 
 
-def view(selector, width=1024, timeout=60, area=None, caption=False, **options):
+VIEW_WIDTH = 768        # default long side, px: an image costs tokens by its area, so 1024 would cost 1.8 times as much
+
+
+def view(selector, width=VIEW_WIDTH, timeout=60, area=None, caption=False, **options):
     """PNG bytes (caption=True: (PNG, caption)). area: app-specific target (windowed Blender: 'window' or an area type such as NODE_EDITOR).
     options: the app's image options (Blender: mode, shading, target, angles, distance, frames, frame_count, look, image); empty values are dropped."""
     options = {k: v for k, v in options.items() if v not in (None, "", [], 0)}
@@ -410,7 +413,7 @@ def main(argv=None):
     r = sub.add_parser("view", help="image (PNG)")
     r.add_argument("app")
     r.add_argument("output")
-    r.add_argument("--width", type=int, default=1024, help="long side, pixels")
+    r.add_argument("--width", type=int, default=VIEW_WIDTH, help="long side, pixels")
     r.add_argument("--area", help="windowed Blender: 'window' (the whole window) or an area type (NODE_EDITOR, OUTLINER...); empty = the 3D view")
     r.add_argument("--mode", help="viewport | camera | angles | frames (background default: angles)")
     r.add_argument("--shading", help="solid | texture | material | rendered | wireframe | xray")

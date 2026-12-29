@@ -36,6 +36,9 @@ async def _generic(p):
             check("MCP: no 'title' labels in the tool schemas (they cost tokens every session), parameter names and types are intact",
                   '"title"' not in json.dumps([t["inputSchema"] for t in tools]) and by["view"]["inputSchema"]["properties"]["shading"]["type"] == "string"
                   and "app" in by["run"]["inputSchema"]["required"])
+            check("MCP: token cost: no tool that returns text has an output schema (the result would be sent twice), view defaults to 768 px",
+                  not [t["name"] for t in tools if t.get("outputSchema") and t["name"] not in ("status", "open")]
+                  and by["view"]["inputSchema"]["properties"]["width"]["default"] == 768)
             check("MCP: scene and asset_search are marked read-only (no permission prompt); asset_search/asset_import reach the outside world (openWorld), asset_import is not read-only",
                   hint("scene", "readOnlyHint") is True and hint("asset_search", "readOnlyHint") is True
                   and hint("asset_search", "openWorldHint") is True and hint("asset_import", "openWorldHint") is True

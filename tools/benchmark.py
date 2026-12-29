@@ -187,13 +187,13 @@ async def main(args):
         await step("scene", "scene fields=[ground]", app=selector, fields=["ground"], limit=30)
         await step("run", "run   # lower the lamp", app=selector, code=FIX_CODE)
         await step("scene", "scene query=lamp fields=[ground]", app=selector, query="lamp", fields=["ground"])
-        await step("view", "view   # default: 4 angles, 1024 px", app=selector)
+        await step("view", "view width=1024   # 4 angles", app=selector, width=1024)
         await step("view", "view shading=wireframe target=[house]", app=selector, shading="wireframe", target=["house"])
         await step("view", "view mode=frames frame_count=4 look=top", app=selector, mode="frames", frame_count=4, look="top", width=1024)
         result["recording"] = record
         views, scenes = [], []
         for _ in range(10):
-            _, _, ms = await s.call("view", app=selector)
+            _, _, ms = await s.call("view", app=selector, width=1024)
             views.append(ms)
         for _ in range(20):
             _, _, ms = await s.call("scene", app=selector)
